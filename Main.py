@@ -599,4 +599,156 @@ elif ext1 == ".csv":
                 with col_left:
                     st.caption("File 1")
                     st.dataframe(
-                        style_diff(df1_display
+                        style_diff(df1_display, diff_mask),
+                        use_container_width=True,
+                    )
+
+                with col_right:
+                    st.caption("File 2")
+                    st.dataframe(
+                        style_diff(df2_display, diff_mask),
+                        use_container_width=True,
+                    )
+
+                if diff_report is not None:
+                    with st.expander("View difference table for this sheet"):
+                        st.dataframe(diff_report, use_container_width=True)
+
+
+# =========================
+# CSV comparison
+# =========================
+
+elif ext1 == ".csv":
+    st.subheader("📄 CSV comparison")
+
+    fast_mode = st.checkbox(
+        "⚡ Treat CSV as text (faster, line-by-line diff)",
+        value=False,
+        help="Enable this for very large CSVs. Compares files as plain text using a fast HTML diff instead of cell-by-cell.",
+    )
+
+    if fast_mode:
+        st.info(
+            "Fast mode enabled: CSV will be treated as raw text. "
+            "You get a line-by-line HTML diff (no Excel export)."
+        )
+
+        if st.button("Run fast text-based comparison", type="primary"):
+            status = st.empty()
+            progress_bar = st.progress(0.0)
+
+            status.write("Building text diff...")
+            html = compare_text_files(file1, file2)
+            progress_bar.progress(1.0)
+            status.write("Comparison complete ✅")
+
+            components.html(html, height=600, scrolling=True)
+
+            st.download_button(
+                "📥 Download HTML diff report",
+                data=html.encode("utf-8"),
+                file_name="csv_text_diff_report.html",
+                mime="text/html",
+            )
+    else:
+        st.info(
+            "Structured mode: CSV will be read as a table (like Excel). "
+            "You get cell-level highlights and an Excel diff report."
+        )
+
+        if st.button("Run structured CSV comparison", type="primary"):
+            status = st.empty()
+            progress_bar = st.progress(0.0)
+
+            status.write("Reading first CSV...")
+            df1 = read_csv_smart(file1)
+            progress_bar.progress(0.33)
+
+            status.write("Reading second CSV...")
+            df2 = read_csv_smart(file2)
+            progress_bar.progress(0.66)
+
+            status.write("Comparing data...")
+            sheet_label = "CSV"
+            res = compare_two_dfs(df1, df2, sheet_label)
+            results_by_sheet = {sheet_label: res}
+            progress_bar.progress(1.0)
+            status.write("Comparison complete ✅")
+
+            report_buffer = build_excel_report(results_by_sheet, file1.name, file2.name)
+            st.download_button(
+                "📥 Download Excel difference report",
+                data=report_buffer,
+                file_name="csv_comparison_report.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+
+            if res["error"]:
+                st.error(res["error"])
+            else:
+                diff_report = res["diff_report"]
+                diff_mask = res["diff_mask"]
+                df1_display = res["df1"]
+                df2_display = res["df2"]
+
+                if diff_report is None or diff_report.empty:
+                    st.success("No differences found.")
+                else:
+                    st.info(
+                        f"{len(diff_report)} cell(s) differ across "
+                        f"{diff_report['row'].nunique()} row(s)."
+                    )
+
+                col_left, col_right = st.columns(2)
+
+                with col_left:
+                    st.caption("File 1")
+                    st.dataframe(
+                        style_diff(df1_display, diff_mask),
+                        use_container_width=True,
+                    )
+
+                with col_right:
+                    st.caption("File 2")
+                    st.dataframe(
+                        style_diff(df2_display, diff_mask),
+                        use_container_width=True,
+                    )
+
+                if diff_report is not None:
+                    with st.expander("View difference table"):
+                        st.dataframe(diff_report, use_container_width=True)
+
+
+# =========================
+# Text comparison
+# =========================
+
+elif ext1 == ".txt":
+    st.subheader("📄 Text comparison")
+
+    if st.button("Run text comparison", type="primary"):
+        status = st.empty()
+        progress_bar = st.progress(0.0)
+
+        status.write("Building text diff...")
+        html = compare_text_files(file1, file2)
+        progress_bar.progress(1.0)
+        status.write("Comparison complete ✅")
+
+        components.html(html, height=600, scrolling=True)
+
+        st.download_button(
+            "📥 Download HTML diff report",
+            data=html.encode("utf-8"),
+            file_name="text_diff_report.html",
+            mime="text/html",
+        )
+
+# =========================
+# Fallback
+# =========================
+
+else:
+    st.error("Unsupported file type. Use `.txt`, `.xlsx`, `.xls`, or `.csv`.")
