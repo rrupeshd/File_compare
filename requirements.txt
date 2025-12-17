@@ -4,5 +4,3 @@ numpy
 xlsxwriter
 openpyxl
 xlrd
-csv
-
